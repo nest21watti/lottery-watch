@@ -5,16 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>🎯 抽選ライブ観戦</title>
   <style>
+    /* ===== チームカラー変数（ホスト画面と共通） ===== */
     :root {
-      --bg-top: #1e3a8a;
-      --bg-bottom: #0f172a;
-      --card-bg: rgba(255, 255, 255, 0.96);
-      --accent: #f59e0b;
-      --accent-dark: #d97706;
-      --text-main: #1e293b;
-      --text-sub: #64748b;
-      --danger: #ef4444;
-      --success: #10b981;
+      --team-blue: #0095ff;
+      --team-blue-dark: #0050b3;
+      --team-red: #ff3355;
+      --team-red-dark: #b31232;
+      --team-yellow: #ffd000;
+      --team-yellow-dark: #d49000;
+
+      --bg-base: #070d1d;
+      --panel-bg: rgba(15, 24, 46, 0.84);
+      --text-main: #ffffff;
+      --text-sub: #cbd5e1;
+      --tri-gradient: linear-gradient(90deg, var(--team-blue), var(--team-red), var(--team-yellow));
     }
 
     * {
@@ -24,10 +28,16 @@
 
     body {
       margin: 0;
-      padding: 14px 12px 40px;
-      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
-      background: linear-gradient(160deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      padding: 14px 12px 36px;
+      background-color: var(--bg-base);
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(0, 149, 255, 0.32) 0%, transparent 42%),
+        radial-gradient(circle at 88% 12%, rgba(255, 51, 85, 0.30) 0%, transparent 42%),
+        radial-gradient(circle at 50% 92%, rgba(255, 208, 0, 0.22) 0%, transparent 48%),
+        linear-gradient(180deg, #0a1228 0%, #060b18 100%);
+      background-attachment: fixed;
       color: var(--text-main);
+      font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
       min-height: 100vh;
     }
 
@@ -41,13 +51,29 @@
     }
 
     .container {
-      max-width: 560px;
+      max-width: 480px;
       margin: 0 auto;
+    }
+
+    /* チームカラー3色アクセントバー */
+    .tri-bar {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--tri-gradient);
+      background-size: 200% 100%;
+      animation: triFlow 5s linear infinite;
+      margin-bottom: 10px;
+      box-shadow: 0 0 12px rgba(255, 208, 0, 0.35);
+    }
+
+    @keyframes triFlow {
+      0% { background-position: 0% 50%; }
+      100% { background-position: 200% 50%; }
     }
 
     .header {
       text-align: center;
-      color: #ffffff;
       margin-bottom: 12px;
     }
 
@@ -55,11 +81,11 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(15, 23, 42, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 24, 46, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.22);
       color: #f8fafc;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 800;
       padding: 4px 12px;
       border-radius: 999px;
       margin-bottom: 8px;
@@ -69,54 +95,69 @@
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: #facc15;
+      background: var(--team-yellow);
     }
     .dot.connected {
       background: #22c55e;
       box-shadow: 0 0 8px #22c55e;
     }
     .dot.error {
-      background: #ef4444;
+      background: var(--team-red);
+      box-shadow: 0 0 8px var(--team-red);
+    }
+
+    #titleContainer {
+      width: 100%;
+      text-align: center;
+      overflow: hidden;
+      white-space: nowrap;
     }
 
     h1#eventTitle {
       margin: 0;
-      font-size: 22px;
-      line-height: 1.35;
-      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
-      word-break: break-word;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      text-shadow: 0 2px 10px rgba(0, 149, 255, 0.48), 0 0 2px rgba(0, 0, 0, 0.9);
+      display: inline-block;
+      white-space: nowrap;
     }
 
-    .card {
-      background: var(--card-bg);
-      border-radius: 16px;
-      padding: 16px;
-      margin-bottom: 14px;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
-    }
-
-    /* 効果音ボタン（参加者が迷わないよう大きく配置） */
-    .sound-bar {
-      display: flex;
-      justify-content: center;
+    /* エラー表示 */
+    .alert-box {
+      background: rgba(220, 38, 38, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.55;
       margin-bottom: 12px;
+      display: none;
+    }
+
+    /* 効果音ボタン（初期OFF・見やすく押しやすい設計） */
+    .sound-bar {
+      margin-bottom: 10px;
     }
 
     #soundToggleBtn {
       width: 100%;
-      border: 2px solid #cbd5e1;
+      border: 1.5px solid rgba(255, 255, 255, 0.3);
       border-radius: 12px;
-      padding: 12px 16px;
-      font-size: 16px;
+      padding: 11px 14px;
+      font-size: 15px;
       font-weight: 800;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      background: #f1f5f9;
-      color: #334155;
-      transition: transform 0.1s ease, background 0.2s ease, border-color 0.2s ease;
+      background: rgba(30, 41, 59, 0.88);
+      color: #e2e8f0;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
     #soundToggleBtn:active {
@@ -124,73 +165,150 @@
     }
 
     #soundToggleBtn.sound-on {
-      background: #ecfdf5;
-      border-color: #10b981;
-      color: #047857;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(0, 149, 255, 0.28));
+      border-color: #34d399;
+      color: #ecfdf5;
+      box-shadow: 0 0 16px rgba(16, 185, 129, 0.42);
     }
 
-    /* スロット枠 */
-    .status-label {
-      text-align: center;
-      font-size: 13px;
-      font-weight: 800;
-      color: var(--text-sub);
-      margin-bottom: 8px;
-      min-height: 20px;
+    /* スロット枠（ホスト側と同じ3色グラデーション枠＋高さ完全固定） */
+    #slotWrapper {
+      width: 100%;
+      padding: 2.5px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, var(--team-blue), var(--team-red), var(--team-yellow));
+      background-size: 220% 220%;
+      box-shadow:
+        0 8px 28px rgba(0, 0, 0, 0.58),
+        0 0 18px rgba(0, 149, 255, 0.22),
+        0 0 18px rgba(255, 51, 85, 0.18);
+      margin-bottom: 14px;
+      transition: box-shadow 0.25s ease, filter 0.3s ease;
+    }
+
+    #slotWrapper.spinning {
+      animation: borderPulse 0.7s linear infinite;
+      box-shadow:
+        0 8px 30px rgba(0, 0, 0, 0.6),
+        0 0 26px rgba(0, 149, 255, 0.58),
+        0 0 24px rgba(255, 51, 85, 0.48);
+    }
+
+    #slotWrapper.winner {
+      box-shadow:
+        0 0 36px rgba(255, 208, 0, 0.92),
+        0 0 22px rgba(255, 51, 85, 0.55);
+    }
+
+    #slotWrapper.doubleup-win {
+      box-shadow:
+        0 0 36px rgba(255, 208, 0, 0.95),
+        0 0 26px rgba(16, 185, 129, 0.65);
+    }
+
+    #slotWrapper.doubleup-lose {
+      background: linear-gradient(135deg, #334155, #1e293b, #475569);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+      filter: saturate(0.65);
+    }
+
+    @keyframes borderPulse {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
     }
 
     .slot-box {
       position: relative;
-      background: linear-gradient(180deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
-      border: 4px solid #fbbf24;
-      border-radius: 14px;
-      min-height: 126px;
-      padding: 18px 12px;
+      background: linear-gradient(180deg, rgba(16, 26, 52, 0.97) 0%, rgba(9, 15, 32, 0.99) 100%);
+      border-radius: 15.5px;
+      height: 164px;
+      padding: 12px 14px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       text-align: center;
-      box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.7);
       overflow: hidden;
-      transition: border-color 0.25s ease, box-shadow 0.25s ease;
     }
 
-    .slot-box.spinning {
-      border-color: #38bdf8;
-      box-shadow: inset 0 0 22px rgba(56, 189, 248, 0.35), 0 0 18px rgba(56, 189, 248, 0.45);
+    #slotFlash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 208, 0, 0.6) 60%, transparent 100%);
+      opacity: 0;
+      pointer-events: none;
     }
 
-    .slot-box.winner {
-      border-color: #f59e0b;
-      box-shadow: inset 0 0 24px rgba(245, 158, 11, 0.45), 0 0 24px rgba(245, 158, 11, 0.65);
+    #slotFlash.flash-hit {
+      animation: hitFlash 0.5s ease-out forwards;
     }
 
-    .slot-box.doubleup-win {
-      border-color: #10b981;
-      box-shadow: inset 0 0 24px rgba(16, 185, 129, 0.45), 0 0 24px rgba(16, 185, 129, 0.65);
+    @keyframes hitFlash {
+      0% { opacity: 0.95; }
+      100% { opacity: 0; }
     }
 
-    .slot-box.doubleup-lose {
-      border-color: #ef4444;
-      box-shadow: inset 0 0 24px rgba(239, 68, 68, 0.45);
+    .status-label {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 20px;
+      line-height: 20px;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--team-yellow);
+      letter-spacing: 0.03em;
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     #slotMainText {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 82px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
       color: #ffffff;
       font-size: 30px;
       font-weight: 900;
-      line-height: 1.25;
+      line-height: 1.2;
       word-break: break-word;
-      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    #slotMainText.is-gold {
+      color: var(--team-yellow);
+      text-shadow: 0 0 18px rgba(255, 208, 0, 0.92), 0 0 32px rgba(255, 51, 85, 0.55);
+    }
+
+    #slotMainText.is-muted {
+      color: #94a3b8;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
     }
 
     #slotSubText {
-      margin-top: 8px;
-      font-size: 14px;
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 36px;
+      margin-top: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 13px;
       font-weight: 700;
-      color: #fde68a;
-      min-height: 20px;
+      line-height: 1.3;
+      color: #cbd5e1;
+      overflow: hidden;
+      word-break: break-word;
     }
 
     .pop-anim {
@@ -198,37 +316,67 @@
     }
 
     @keyframes popScale {
-      0% { transform: scale(0.7); opacity: 0.4; }
+      0% { transform: scale(0.72); opacity: 0.45; }
       65% { transform: scale(1.12); opacity: 1; }
       100% { transform: scale(1); opacity: 1; }
     }
 
-    /* セクション見出し */
+    /* ダークパネル（ホストの list-box と統一） */
+    .card {
+      background: var(--panel-bg);
+      border-radius: 14px;
+      padding: 12px 13px;
+      margin-bottom: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+    }
+
+    .card.winners-box {
+      border-left: 4px solid var(--team-yellow);
+    }
+
+    .card.candidates-box {
+      border-left: 4px solid var(--team-blue);
+    }
+
     .section-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       margin-bottom: 10px;
-      padding-bottom: 8px;
-      border-bottom: 2px solid #e2e8f0;
+      padding-bottom: 7px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
     }
 
     .section-title {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 800;
       margin: 0;
+      color: #f8fafc;
       display: flex;
       align-items: center;
       gap: 6px;
     }
 
     .count-pill {
-      background: #e2e8f0;
-      color: #1e293b;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 800;
-      padding: 3px 10px;
+      padding: 2px 9px;
       border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .count-pill.badge-yellow {
+      background: rgba(255, 208, 0, 0.22);
+      border: 1px solid rgba(255, 208, 0, 0.75);
+      color: #ffe875;
+    }
+
+    .count-pill.badge-blue {
+      background: rgba(0, 149, 255, 0.25);
+      border: 1px solid rgba(0, 149, 255, 0.65);
+      color: #93d5ff;
     }
 
     /* 当選者リスト */
@@ -246,28 +394,43 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      background: #fffbeb;
-      border: 1px solid #fde68a;
-      border-radius: 10px;
-      padding: 10px 12px;
+      background: linear-gradient(135deg, rgba(255, 208, 0, 0.22), rgba(255, 51, 85, 0.18));
+      border: 1px solid rgba(255, 208, 0, 0.68);
+      border-radius: 11px;
+      padding: 9px 11px;
       font-weight: 800;
       font-size: 15px;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .winner-item.is-du-success {
+      background: linear-gradient(135deg, rgba(255, 208, 0, 0.42), rgba(255, 136, 0, 0.36));
+      border-color: #fff3a1;
+      box-shadow: 0 0 12px rgba(255, 208, 0, 0.35);
+    }
+
+    .winner-item.is-du-fail {
+      background: rgba(100, 116, 139, 0.22);
+      border-color: rgba(148, 163, 184, 0.45);
+      color: #cbd5e1;
+      box-shadow: none;
     }
 
     .winner-left {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       min-width: 0;
     }
 
     .winner-rank {
-      background: #f59e0b;
-      color: #ffffff;
+      background: linear-gradient(145deg, #ffe033, #e6a100);
+      color: #0b1120;
       font-size: 12px;
       font-weight: 900;
-      min-width: 26px;
-      height: 26px;
+      min-width: 24px;
+      height: 24px;
       border-radius: 50%;
       display: inline-flex;
       align-items: center;
@@ -281,12 +444,17 @@
 
     .winner-note {
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 900;
       padding: 3px 8px;
       border-radius: 999px;
-      background: #fef3c7;
+      background: #ffffff;
       color: #b45309;
       flex-shrink: 0;
+    }
+
+    .winner-item.is-du-fail .winner-note {
+      background: rgba(148, 163, 184, 0.35);
+      color: #e2e8f0;
     }
 
     /* 抽選対象者リスト */
@@ -294,67 +462,62 @@
       width: 100%;
       padding: 9px 12px;
       font-size: 16px;
-      border: 1.5px solid #cbd5e1;
+      background: rgba(7, 13, 29, 0.9);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
       border-radius: 10px;
       margin-bottom: 10px;
       outline: none;
     }
 
+    .search-box::placeholder {
+      color: #94a3b8;
+    }
+
     .search-box:focus {
-      border-color: #3b82f6;
+      border-color: var(--team-blue);
+      box-shadow: 0 0 0 2px rgba(0, 149, 255, 0.32);
     }
 
     .candidate-grid {
       display: flex;
       flex-wrap: wrap;
-      gap: 7px;
-      max-height: 300px;
+      gap: 6px;
+      max-height: 280px;
       overflow-y: auto;
       padding: 2px;
     }
 
     .candidate-chip {
-      background: #f1f5f9;
-      border: 1px solid #cbd5e1;
-      color: #1e293b;
+      background: rgba(0, 149, 255, 0.16);
+      border: 1px solid rgba(0, 149, 255, 0.38);
+      color: #eef6ff;
       border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 14px;
+      padding: 5px 10px;
+      font-size: 13px;
       font-weight: 700;
       word-break: break-word;
     }
 
     .candidate-chip.match {
-      background: #dbeafe;
-      border-color: #3b82f6;
-      color: #1d4ed8;
+      background: rgba(255, 208, 0, 0.24);
+      border-color: var(--team-yellow);
+      color: #fffbeb;
+      box-shadow: 0 0 8px rgba(255, 208, 0, 0.35);
     }
 
     .empty-text {
       text-align: center;
-      color: var(--text-sub);
-      font-size: 14px;
-      padding: 14px 4px;
+      color: #94a3b8;
+      font-size: 13px;
+      padding: 12px 4px;
       margin: 0;
-    }
-
-    .alert-box {
-      background: #fef2f2;
-      border: 2px solid #ef4444;
-      color: #991b1b;
-      border-radius: 12px;
-      padding: 14px;
-      font-size: 14px;
-      font-weight: 700;
-      line-height: 1.6;
-      margin-bottom: 14px;
-      display: none;
     }
 
     .footer-note {
       text-align: center;
-      color: rgba(255, 255, 255, 0.75);
-      font-size: 12px;
+      color: rgba(203, 213, 225, 0.55);
+      font-size: 11px;
       margin-top: 8px;
     }
   </style>
@@ -363,47 +526,52 @@
   <canvas id="confettiCanvas"></canvas>
 
   <div class="container">
+    <div class="tri-bar"></div>
+
     <div class="header">
       <div class="live-badge">
         <span id="statusDot" class="dot"></span>
         <span id="connectionText">接続中...</span>
       </div>
-      <h1 id="eventTitle">🎯 抽選ライブ観戦</h1>
+      <div id="titleContainer">
+        <h1 id="eventTitle">🎯 抽選ライブ観戦</h1>
+      </div>
     </div>
 
     <div id="alertBox" class="alert-box"></div>
 
-    <!-- スロット＆効果音カード -->
-    <div class="card">
-      <div class="sound-bar">
-        <button id="soundToggleBtn" type="button" aria-pressed="false">
-          🔇 音OFF（タップで効果音ON）
-        </button>
-      </div>
+    <!-- 効果音ボタン -->
+    <div class="sound-bar">
+      <button id="soundToggleBtn" type="button" aria-pressed="false">
+        🔇 音OFF（タップで効果音ON）
+      </button>
+    </div>
 
-      <div id="statusLabel" class="status-label">ホストの操作を待っています...</div>
-
+    <!-- スロット表示枠（ホスト風3色グラデーション枠） -->
+    <div id="slotWrapper">
       <div id="slotBox" class="slot-box">
+        <div id="slotFlash"></div>
+        <div id="statusLabel" class="status-label">ホストの操作を待っています...</div>
         <div id="slotMainText">待機中...</div>
         <div id="slotSubText"></div>
       </div>
     </div>
 
     <!-- 当選者一覧カード -->
-    <div class="card">
+    <div class="card winners-box">
       <div class="section-head">
         <h2 class="section-title">🏆 当選者一覧</h2>
-        <span id="winnerCount" class="count-pill">0名</span>
+        <span id="winnerCount" class="count-pill badge-yellow">0 名</span>
       </div>
       <ul id="winnerList" class="winner-list"></ul>
       <p id="winnerEmpty" class="empty-text">まだ当選者はいません</p>
     </div>
 
     <!-- 抽選対象者一覧カード -->
-    <div class="card">
+    <div class="card candidates-box">
       <div class="section-head">
         <h2 class="section-title">🎯 抽選対象者（残り）</h2>
-        <span id="candidateCount" class="count-pill">0名</span>
+        <span id="candidateCount" class="count-pill badge-blue">0 名</span>
       </div>
       <input
         id="candidateSearch"
@@ -436,11 +604,13 @@
     // DOM要素
     const statusDot = document.getElementById("statusDot");
     const connectionText = document.getElementById("connectionText");
+    const titleContainer = document.getElementById("titleContainer");
     const eventTitle = document.getElementById("eventTitle");
     const alertBox = document.getElementById("alertBox");
     const soundToggleBtn = document.getElementById("soundToggleBtn");
+    const slotWrapper = document.getElementById("slotWrapper");
+    const slotFlash = document.getElementById("slotFlash");
     const statusLabel = document.getElementById("statusLabel");
-    const slotBox = document.getElementById("slotBox");
     const slotMainText = document.getElementById("slotMainText");
     const slotSubText = document.getElementById("slotSubText");
     const winnerList = document.getElementById("winnerList");
@@ -460,6 +630,49 @@
     let revealTimers = [];
     let isFirstSnapshot = true;
     let lastHandledSpinId = null;
+
+    // タイトル1行自動リサイズ（ホスト画面と同じ仕様）
+    function fitTitleText() {
+      let fontSize = 24;
+      eventTitle.style.fontSize = fontSize + "px";
+      while (eventTitle.offsetWidth > titleContainer.offsetWidth && fontSize > 12) {
+        fontSize -= 0.5;
+        eventTitle.style.fontSize = fontSize + "px";
+      }
+    }
+
+    // 枠内に収まるよう文字サイズを自動調整（枠の高さは完全固定）
+    function setSlotMainText(text) {
+      const str = (text === null || text === undefined) ? "" : String(text);
+      slotMainText.textContent = str;
+
+      const minSize = 14;
+      const maxSize = 30;
+      slotMainText.style.fontSize = maxSize + "px";
+
+      if (slotMainText.scrollHeight <= slotMainText.clientHeight && slotMainText.scrollWidth <= slotMainText.clientWidth) {
+        return;
+      }
+
+      let low = minSize;
+      let high = maxSize;
+      for (let i = 0; i < 6; i++) {
+        const mid = (low + high) / 2;
+        slotMainText.style.fontSize = mid + "px";
+        if (slotMainText.scrollHeight <= slotMainText.clientHeight && slotMainText.scrollWidth <= slotMainText.clientWidth) {
+          low = mid;
+        } else {
+          high = mid;
+        }
+      }
+      slotMainText.style.fontSize = (Math.floor(low * 2) / 2) + "px";
+    }
+
+    function triggerSlotFlash() {
+      slotFlash.classList.remove("flash-hit");
+      void slotFlash.offsetWidth;
+      slotFlash.classList.add("flash-hit");
+    }
 
     // 効果音（Web Audio API・初期状態OFF）
     function ensureAudioContext() {
@@ -530,7 +743,7 @@
       }
     });
 
-    // 紙吹雪アニメーション
+    // 紙吹雪アニメーション（チームカラー3色＋白）
     const canvas = document.getElementById("confettiCanvas");
     const cctx = canvas.getContext("2d");
     let confettiPieces = [];
@@ -539,12 +752,14 @@
     function resizeCanvas() {
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
+      fitTitleText();
+      setSlotMainText(slotMainText.textContent);
     }
     window.addEventListener("resize", resizeCanvas);
     resizeCanvas();
 
-    function launchConfetti(count = 75) {
-      const colors = ["#fbbf24", "#38bdf8", "#f472b6", "#34d399", "#a78bfa", "#ffffff"];
+    function launchConfetti(count = 85) {
+      const colors = ["#0095ff", "#ff3355", "#ffd000", "#ffffff"];
       for (let i = 0; i < count; i++) {
         confettiPieces.push({
           x: Math.random() * canvas.width,
@@ -592,11 +807,11 @@
       }
       revealTimers.forEach((t) => clearTimeout(t));
       revealTimers = [];
-      slotMainText.classList.remove("pop-anim");
+      slotMainText.classList.remove("pop-anim", "is-gold", "is-muted");
     }
 
     function setSlotStyle(mode) {
-      slotBox.className = "slot-box" + (mode ? " " + mode : "");
+      slotWrapper.className = mode || "";
     }
 
     function startSpinAnimation(pool, labelText) {
@@ -607,11 +822,11 @@
 
       const items = (pool && pool.length > 0) ? pool : ["抽選中..."];
       let idx = Math.floor(Math.random() * items.length);
-      slotMainText.textContent = items[idx];
+      setSlotMainText(items[idx]);
 
       spinTimer = setInterval(() => {
         idx = (idx + 1 + Math.floor(Math.random() * Math.max(1, items.length - 1))) % items.length;
-        slotMainText.textContent = items[idx];
+        setSlotMainText(items[idx]);
         playTick();
       }, 85);
     }
@@ -623,7 +838,8 @@
       if (!animate) {
         setSlotStyle("winner");
         statusLabel.textContent = "🎉 当選決定！";
-        slotMainText.textContent = target;
+        setSlotMainText(target);
+        slotMainText.classList.add("is-gold");
         slotSubText.textContent = "おめでとうございます！";
         return;
       }
@@ -635,19 +851,20 @@
       if (effect === "slip") {
         setSlotStyle("spinning");
         statusLabel.textContent = "⚡ おっと…！？";
-        slotMainText.textContent = decoy;
+        setSlotMainText(decoy);
         slotSubText.textContent = "ピタッ…と思いきや！？";
         playTick();
 
         revealTimers.push(setTimeout(() => {
           playSlipSound();
           setSlotStyle("winner");
+          triggerSlotFlash();
           statusLabel.textContent = "✨ すべり当選決定！";
-          slotMainText.textContent = target;
-          slotMainText.classList.add("pop-anim");
+          setSlotMainText(target);
+          slotMainText.classList.add("is-gold", "pop-anim");
           slotSubText.textContent = "おめでとうございます！";
           playWinFanfare();
-          launchConfetti(90);
+          launchConfetti(95);
         }, 900));
         return;
       }
@@ -655,43 +872,47 @@
       if (effect === "revival") {
         setSlotStyle("doubleup-lose");
         statusLabel.textContent = "💦 ハズレ…！？";
-        slotMainText.textContent = "・・・";
+        setSlotMainText("・・・");
+        slotMainText.classList.add("is-muted");
         slotSubText.textContent = "からの…！？";
         playTone(220, 0.25, "sawtooth", 0.1);
 
         revealTimers.push(setTimeout(() => {
           setSlotStyle("winner");
+          triggerSlotFlash();
           statusLabel.textContent = "🔥 復活当選！！";
-          slotMainText.textContent = target;
-          slotMainText.classList.add("pop-anim");
+          setSlotMainText(target);
+          slotMainText.classList.remove("is-muted");
+          slotMainText.classList.add("is-gold", "pop-anim");
           slotSubText.textContent = "大逆転おめでとうございます！";
           playWinFanfare();
-          launchConfetti(100);
+          launchConfetti(110);
         }, 1000));
         return;
       }
 
       // 通常当選
       setSlotStyle("winner");
+      triggerSlotFlash();
       statusLabel.textContent = "🎉 当選決定！";
-      slotMainText.textContent = target;
-      slotMainText.classList.add("pop-anim");
+      setSlotMainText(target);
+      slotMainText.classList.add("is-gold", "pop-anim");
       slotSubText.textContent = "おめでとうございます！";
       playWinFanfare();
-      launchConfetti(80);
+      launchConfetti(85);
     }
 
     function startDoubleUpSpin(challenger) {
       clearAnimations();
       setSlotStyle("spinning");
-      statusLabel.textContent = "🔥 ダブルアップ挑戦中！";
+      statusLabel.textContent = "⚡ ダブルアップ挑戦中！";
       slotSubText.textContent = challenger ? `${challenger} さんが挑戦中` : "運命の判定中...";
-      const labels = ["🎉 成功！？", "💀 失敗！？", "🔥 2倍GET！？", "⚡ ドキドキ…"];
+      const labels = ["✨ 成功！？ ✨", "💦 失敗！？", "👑 2倍GET！？", "⚡ ドキドキ…"];
       let idx = 0;
-      slotMainText.textContent = labels[0];
+      setSlotMainText(labels[0]);
       spinTimer = setInterval(() => {
         idx = (idx + 1) % labels.length;
-        slotMainText.textContent = labels[idx];
+        setSlotMainText(labels[idx]);
         playTick();
       }, 100);
     }
@@ -704,18 +925,21 @@
 
       if (isWin) {
         setSlotStyle("doubleup-win");
-        statusLabel.textContent = "🔥 ダブルアップ結果";
-        slotMainText.textContent = "🎉 成功！！";
+        statusLabel.textContent = "👑 ダブルアップ結果";
+        setSlotMainText("✨ 成功！！ ✨");
+        slotMainText.classList.add("is-gold");
         slotSubText.textContent = du.comment || `${challenger}2倍獲得おめでとうございます！`;
         if (animate) {
+          triggerSlotFlash();
           slotMainText.classList.add("pop-anim");
           playDoubleUpWin();
-          launchConfetti(110);
+          launchConfetti(120);
         }
       } else {
         setSlotStyle("doubleup-lose");
-        statusLabel.textContent = "🔥 ダブルアップ結果";
-        slotMainText.textContent = "💦 失敗…";
+        statusLabel.textContent = "💧 ダブルアップ結果";
+        setSlotMainText("💦 失敗…");
+        slotMainText.classList.add("is-muted");
         slotSubText.textContent = du.comment || `${challenger}残念！次回に期待！`;
         if (animate) {
           slotMainText.classList.add("pop-anim");
@@ -724,16 +948,10 @@
       }
     }
 
-    // テーマカラー反映
-    function applyTheme(themeColor) {
-      if (!themeColor) return;
-      document.documentElement.style.setProperty("--bg-top", themeColor);
-    }
-
     // 当選者一覧描画
     function renderWinners(winners) {
       const list = Array.isArray(winners) ? winners : [];
-      winnerCount.textContent = `${list.length}名`;
+      winnerCount.textContent = `${list.length} 名`;
       winnerList.innerHTML = "";
 
       if (list.length === 0) {
@@ -748,6 +966,12 @@
 
         const name = typeof item === "string" ? item : (item.name || "");
         const note = typeof item === "object" && item !== null ? (item.note || item.badge || "") : "";
+
+        if (note.includes("×2") || note.includes("👑")) {
+          li.classList.add("is-du-success");
+        } else if (note === "済") {
+          li.classList.add("is-du-fail");
+        }
 
         const left = document.createElement("div");
         left.className = "winner-left";
@@ -778,7 +1002,7 @@
     // 抽選対象者一覧描画（検索対応）
     function renderCandidates() {
       const keyword = candidateSearch.value.trim().toLowerCase();
-      candidateCount.textContent = `${currentCandidates.length}名`;
+      candidateCount.textContent = `${currentCandidates.length} 名`;
       candidateGrid.innerHTML = "";
 
       if (currentCandidates.length === 0) {
@@ -869,7 +1093,7 @@
           clearAnimations();
           setSlotStyle("");
           statusLabel.textContent = "接続完了（データ待機中）";
-          slotMainText.textContent = "まもなく開始！";
+          setSlotMainText("まもなく開始！");
           slotSubText.textContent = "ホストが抽選を準備しています";
           currentCandidates = [];
           renderWinners([]);
@@ -881,8 +1105,8 @@
         if (data.title) {
           eventTitle.textContent = data.title;
           document.title = `${data.title} - ライブ観戦`;
+          fitTitleText();
         }
-        applyTheme(data.themeColor);
 
         currentCandidates = Array.isArray(data.candidates) ? data.candidates : [];
         renderCandidates();
@@ -909,7 +1133,7 @@
           clearAnimations();
           setSlotStyle("");
           statusLabel.textContent = "抽選待機中";
-          slotMainText.textContent = "スタート待ち...";
+          setSlotMainText("スタート待ち...");
           slotSubText.textContent = currentCandidates.length > 0
             ? `ただいま ${currentCandidates.length}名 がエントリー中`
             : "ホストの操作をお待ちください";
