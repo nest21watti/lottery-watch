@@ -260,6 +260,14 @@
       filter: saturate(0.65);
     }
 
+    #slotWrapper.ended {
+      background: linear-gradient(135deg, #38bdf8, #ffd000, #a78bfa);
+      box-shadow:
+        0 8px 28px rgba(0, 0, 0, 0.58),
+        0 0 24px rgba(255, 208, 0, 0.48),
+        0 0 20px rgba(56, 189, 248, 0.35);
+    }
+
     @keyframes borderPulse {
       0% { background-position: 0% 50%; }
       50% { background-position: 100% 50%; }
@@ -278,6 +286,17 @@
       justify-content: center;
       text-align: center;
       overflow: hidden;
+    }
+
+    /* 終了メッセージ表示時はサブ欄を隠してメイン欄を広く確保 */
+    .slot-box.is-ended #slotSubText {
+      display: none;
+    }
+    .slot-box.is-ended #slotMainText {
+      height: 118px;
+    }
+    .slot-box.is-ended #slotMainInner {
+      line-height: 1.35;
     }
 
     #slotFlash {
@@ -325,15 +344,26 @@
       color: #ffffff;
       font-size: 30px;
       font-weight: 900;
-      line-height: 1.2;
-      word-break: break-word;
       overflow: hidden;
       text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+    }
+
+    #slotMainInner {
+      display: block;
+      max-width: 100%;
+      line-height: 1.22;
+      white-space: pre-wrap;
+      word-break: break-word;
     }
 
     #slotMainText.is-gold {
       color: var(--team-yellow);
       text-shadow: 0 0 18px rgba(255, 208, 0, 0.92), 0 0 32px rgba(255, 51, 85, 0.55);
+    }
+
+    #slotMainText.is-ended-text {
+      color: #fef08a;
+      text-shadow: 0 0 14px rgba(255, 208, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.75);
     }
 
     #slotMainText.is-muted {
@@ -607,7 +637,7 @@
       <div id="slotBox" class="slot-box">
         <div id="slotFlash"></div>
         <div id="statusLabel" class="status-label">ホストの操作を待っています...</div>
-        <div id="slotMainText">待機中...</div>
+        <div id="slotMainText"><span id="slotMainInner">待機中...</span></div>
         <div id="slotSubText"></div>
       </div>
     </div>
@@ -652,9 +682,11 @@
       databaseURL: "https://pogo-nara-lottery-default-rtdb.asia-southeast1.firebasedatabase.app/"
     };
 
+    const DEFAULT_END_MESSAGE = "本日の抽選会は終了しました\nご参加ありがとうございました！";
+
     // タイマー設定
-    const SPIN_SAFETY_TIMEOUT_MS = 10000;      // 10秒結果が届かなければ回転を自動停止
-    const HIDDEN_DISCONNECT_MS   = 90 * 1000;  // 別アプリ切替後 約90秒で一時切断（戻ると自動復帰）
+    const SPIN_SAFETY_TIMEOUT_MS = 10000;          // 10秒結果が届かなければ回転を自動停止
+    const HIDDEN_DISCONNECT_MS   = 90 * 1000;      // 別アプリ切替後 約90秒で一時切断（戻ると自動復帰）
     const IDLE_DISCONNECT_MS     = 10 * 60 * 1000; // 表画面で完全無操作10分で休止
 
     // DOM要素
@@ -667,9 +699,11 @@
     const reconnectBtn = document.getElementById("reconnectBtn");
     const soundToggleBtn = document.getElementById("soundToggleBtn");
     const slotWrapper = document.getElementById("slotWrapper");
+    const slotBox = document.getElementById("slotBox");
     const slotFlash = document.getElementById("slotFlash");
     const statusLabel = document.getElementById("statusLabel");
     const slotMainText = document.getElementById("slotMainText");
+    const slotMainInner = document.getElementById("slotMainInner");
     const slotSubText = document.getElementById("slotSubText");
     const winnerList = document.getElementById("winnerList");
     const winnerCount = document.getElementById("winnerCount");
@@ -691,6 +725,8 @@
     let revealTimers = [];
     let isFirstSnapshot = true;
     let lastHandledSpinId = null;
+    let lastEndedKey = null;
+    let currentSlotRange = { min: 14, max: 30 };
 
     // 追い越し防止（古い通信の無視）
     let lastSeenSessionId = null;
@@ -728,25 +764,31 @@
       }
     }
 
-    // 枠内に収まるよう文字サイズを自動調整（枠の高さは完全固定）
-    function setSlotMainText(text) {
+    // 改行有効・枠内ピッタリ自動リサイズ（枠の高さは完全固定）
+    function setSlotMainText(text, customMinSize, customMaxSize) {
       const str = (text === null || text === undefined) ? "" : String(text);
-      slotMainText.textContent = str;
+      const minSize = typeof customMinSize === "number" ? customMinSize : 14;
+      const maxSize = typeof customMaxSize === "number" ? customMaxSize : 30;
+      currentSlotRange = { min: minSize, max: maxSize };
 
-      const minSize = 14;
-      const maxSize = 30;
+      slotMainInner.textContent = str;
       slotMainText.style.fontSize = maxSize + "px";
 
-      if (slotMainText.scrollHeight <= slotMainText.clientHeight && slotMainText.scrollWidth <= slotMainText.clientWidth) {
+      const fits = () => (
+        slotMainInner.offsetHeight <= slotMainText.clientHeight &&
+        slotMainInner.scrollWidth <= slotMainText.clientWidth
+      );
+
+      if (fits()) {
         return;
       }
 
       let low = minSize;
       let high = maxSize;
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 8; i++) {
         const mid = (low + high) / 2;
         slotMainText.style.fontSize = mid + "px";
-        if (slotMainText.scrollHeight <= slotMainText.clientHeight && slotMainText.scrollWidth <= slotMainText.clientWidth) {
+        if (fits()) {
           low = mid;
         } else {
           high = mid;
@@ -815,6 +857,12 @@
       playTone(260, 0.35, "sawtooth", 0.12, 0.2);
     }
 
+    function playEndChime() {
+      playTone(659.25, 0.22, "sine", 0.12, 0);
+      playTone(523.25, 0.26, "sine", 0.12, 0.18);
+      playTone(783.99, 0.45, "sine", 0.14, 0.36);
+    }
+
     soundToggleBtn.addEventListener("click", () => {
       audioEnabled = !audioEnabled;
       if (audioEnabled) {
@@ -840,7 +888,7 @@
       canvas.width = window.innerWidth;
       canvas.height = window.innerHeight;
       fitTitleText();
-      setSlotMainText(slotMainText.textContent);
+      setSlotMainText(slotMainInner.textContent, currentSlotRange.min, currentSlotRange.max);
     }
     window.addEventListener("resize", resizeCanvas);
     resizeCanvas();
@@ -898,7 +946,8 @@
       }
       revealTimers.forEach((t) => clearTimeout(t));
       revealTimers = [];
-      slotMainText.classList.remove("pop-anim", "is-gold", "is-muted");
+      slotBox.classList.remove("is-ended");
+      slotMainText.classList.remove("pop-anim", "is-gold", "is-ended-text", "is-muted");
     }
 
     function setSlotStyle(mode) {
@@ -1062,6 +1111,27 @@
           slotMainText.classList.add("pop-anim");
           playDoubleUpLose();
         }
+      }
+    }
+
+    // 抽選終了メッセージ表示（改行有効・メイン枠拡大・文字サイズ自動調整）
+    function showEndedMessage(message, animate) {
+      clearAnimations();
+      slotBox.classList.add("is-ended");
+      setSlotStyle("ended");
+      statusLabel.textContent = "🏁 抽選終了";
+      slotSubText.textContent = "";
+
+      const msg = (message && String(message).trim() !== "")
+        ? String(message)
+        : DEFAULT_END_MESSAGE;
+
+      setSlotMainText(msg, 11, 26);
+      slotMainText.classList.add("is-ended-text");
+
+      if (animate) {
+        slotMainText.classList.add("pop-anim");
+        playEndChime();
       }
     }
 
@@ -1322,6 +1392,11 @@
         const shouldAnimate = !isFirstSnapshot && isNewSpin;
         showDoubleUpResult(data.doubleUp, shouldAnimate);
         lastHandledSpinId = spinId;
+      } else if (status === "ended") {
+        const endedKey = `${data.sessionId || ""}_${data.seq || data.updatedAt || ""}`;
+        const shouldAnimate = !isFirstSnapshot && endedKey !== lastEndedKey;
+        showEndedMessage(data.endMessage, shouldAnimate);
+        lastEndedKey = endedKey;
       } else {
         clearAnimations();
         setSlotStyle("");
