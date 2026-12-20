@@ -433,6 +433,7 @@
       margin-bottom: 10px;
       padding-bottom: 7px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+      gap: 6px;
     }
 
     .section-title {
@@ -575,6 +576,9 @@
     }
 
     .candidate-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       background: rgba(0, 149, 255, 0.16);
       border: 1px solid rgba(0, 149, 255, 0.38);
       color: #eef6ff;
@@ -590,6 +594,19 @@
       border-color: var(--team-yellow);
       color: #fffbeb;
       box-shadow: 0 0 8px rgba(255, 208, 0, 0.35);
+    }
+
+    /* 複数口がある人だけ表示される口数バッジ */
+    .ticket-badge {
+      background: rgba(255, 208, 0, 0.24);
+      border: 1px solid rgba(255, 208, 0, 0.72);
+      color: #ffe875;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 1px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .empty-text {
@@ -722,12 +739,14 @@
     const candidateSearch = document.getElementById("candidateSearch");
     const roomInfo = document.getElementById("roomInfo");
 
-    // 状態管理
+    // 状態管理（currentCandidates は常に { name, count } の集約形式）
     let dbInstance = null;
     let roomRef = null;
     let audioEnabled = false;
     let audioCtx = null;
     let currentCandidates = [];
+    let currentTotalTickets = 0;
+    let currentHasMultiEntries = false;
     let spinTimer = null;
     let spinSafetyTimer = null;
     let revealTimers = [];
@@ -747,6 +766,61 @@
     let idleTimer = null;
     let lastUpdatedAt = null;
     let lastUserActivityTs = 0;
+
+    // 文字列配列・オブジェクト配列の両方に対応して集約リストへ正規化
+    function normalizeCandidates(rawList) {
+      const list = Array.isArray(rawList) ? rawList : [];
+      const map = new Map();
+      let totalTickets = 0;
+      let hasMulti = false;
+
+      list.forEach((item) => {
+        let name = "";
+        let count = 1;
+        if (typeof item === "string") {
+          name = item.trim();
+        } else if (item && typeof item === "object") {
+          name = String(item.name || "").trim();
+          count = Math.max(1, Math.round(Number(item.count) || 1));
+        }
+        if (!name) return;
+        const nextCount = (map.get(name) || 0) + count;
+        map.set(name, nextCount);
+        totalTickets += count;
+        if (nextCount > 1) hasMulti = true;
+      });
+
+      const entries = [];
+      map.forEach((count, name) => entries.push({ name, count }));
+      return { entries, totalTickets, hasMulti };
+    }
+
+    // 口数（count）の比率そのままに名前を1つ抽選して回転表示する
+    function pickWeightedCandidateName(entries, lastName) {
+      if (!entries || entries.length === 0) return "抽選中...";
+      if (entries.length === 1) return entries[0].name;
+
+      let totalWeight = 0;
+      for (let i = 0; i < entries.length; i++) {
+        totalWeight += entries[i].count;
+      }
+
+      for (let retry = 0; retry < 6; retry++) {
+        let r = Math.random() * totalWeight;
+        let chosen = entries[entries.length - 1].name;
+        for (let i = 0; i < entries.length; i++) {
+          r -= entries[i].count;
+          if (r < 0) {
+            chosen = entries[i].name;
+            break;
+          }
+        }
+        if (chosen !== lastName) return chosen;
+      }
+
+      const fallback = entries.find((e) => e.name !== lastName);
+      return fallback ? fallback.name : entries[0].name;
+    }
 
     function markSpinCompleted(spinId) {
       if (!spinId) return;
@@ -996,19 +1070,19 @@
       }, SPIN_SAFETY_TIMEOUT_MS);
     }
 
-    function startSpinAnimation(pool, labelText) {
+    function startSpinAnimation(entries, labelText) {
       clearAnimations();
       setSlotStyle("spinning");
       statusLabel.textContent = labelText || "🎰 抽選中...";
       slotSubText.textContent = "ドキドキ...";
 
-      const items = (pool && pool.length > 0) ? pool : ["抽選中..."];
-      let idx = Math.floor(Math.random() * items.length);
-      setSlotMainText(items[idx]);
+      const pool = (entries && entries.length > 0) ? entries : [{ name: "抽選中...", count: 1 }];
+      let lastName = pickWeightedCandidateName(pool, "");
+      setSlotMainText(lastName);
 
       spinTimer = setInterval(() => {
-        idx = (idx + 1 + Math.floor(Math.random() * Math.max(1, items.length - 1))) % items.length;
-        setSlotMainText(items[idx]);
+        lastName = pickWeightedCandidateName(pool, lastName);
+        setSlotMainText(lastName);
         playTick();
       }, 85);
 
@@ -1028,8 +1102,8 @@
         return;
       }
 
-      const pool = currentCandidates.length > 0 ? currentCandidates : [target];
-      const decoy = pool.find((n) => n !== target) || "？？？";
+      const decoyObj = currentCandidates.find((c) => c.name !== target);
+      const decoy = decoyObj ? decoyObj.name : "？？？";
 
       if (effect === "slip") {
         setSlotStyle("spinning");
@@ -1301,10 +1375,12 @@
       });
     }
 
-    // 抽選対象者一覧描画（検索対応）
+    // 抽選対象者一覧描画（検索対応・複数口があるときだけ ×口数 バッジを表示）
     function renderCandidates() {
       const keyword = candidateSearch.value.trim().toLowerCase();
-      candidateCount.textContent = `${currentCandidates.length} 名`;
+      candidateCount.textContent = currentHasMultiEntries
+        ? `${currentCandidates.length} 名（計${currentTotalTickets}口）`
+        : `${currentCandidates.length} 名`;
       candidateGrid.innerHTML = "";
 
       if (currentCandidates.length === 0) {
@@ -1314,7 +1390,7 @@
       }
 
       const filtered = keyword
-        ? currentCandidates.filter((name) => String(name).toLowerCase().includes(keyword))
+        ? currentCandidates.filter((c) => c.name.toLowerCase().includes(keyword))
         : currentCandidates;
 
       if (filtered.length === 0) {
@@ -1324,10 +1400,21 @@
       }
       candidateEmpty.style.display = "none";
 
-      filtered.forEach((name) => {
+      filtered.forEach((c) => {
         const chip = document.createElement("span");
         chip.className = "candidate-chip" + (keyword ? " match" : "");
-        chip.textContent = String(name);
+
+        const nameNode = document.createElement("span");
+        nameNode.textContent = c.name;
+        chip.appendChild(nameNode);
+
+        if (c.count > 1) {
+          const badge = document.createElement("span");
+          badge.className = "ticket-badge";
+          badge.textContent = `×${c.count}`;
+          chip.appendChild(badge);
+        }
+
         candidateGrid.appendChild(chip);
       });
     }
@@ -1349,6 +1436,8 @@
         setSlotMainText("まもなく開始！");
         slotSubText.textContent = "ホストが抽選を準備しています";
         currentCandidates = [];
+        currentTotalTickets = 0;
+        currentHasMultiEntries = false;
         renderWinners([]);
         renderCandidates();
         isFirstSnapshot = false;
@@ -1379,7 +1468,10 @@
         fitTitleText();
       }
 
-      currentCandidates = Array.isArray(data.candidates) ? data.candidates : [];
+      const norm = normalizeCandidates(data.candidates);
+      currentCandidates = norm.entries;
+      currentTotalTickets = norm.totalTickets;
+      currentHasMultiEntries = norm.hasMulti;
       renderCandidates();
       renderWinners(data.winners);
 
@@ -1420,9 +1512,13 @@
         setSlotStyle("");
         statusLabel.textContent = "抽選待機中";
         setSlotMainText("スタート待ち...");
-        slotSubText.textContent = currentCandidates.length > 0
-          ? `ただいま ${currentCandidates.length}名 がエントリー中`
-          : "ホストの操作をお待ちください";
+        if (currentCandidates.length > 0) {
+          slotSubText.textContent = currentHasMultiEntries
+            ? `ただいま ${currentCandidates.length}名（計${currentTotalTickets}口）がエントリー中`
+            : `ただいま ${currentCandidates.length}名 がエントリー中`;
+        } else {
+          slotSubText.textContent = "ホストの操作をお待ちください";
+        }
       }
 
       isFirstSnapshot = false;
