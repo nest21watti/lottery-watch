@@ -74,7 +74,7 @@
 
     .header {
       text-align: center;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
     .live-badge {
@@ -88,7 +88,7 @@
       font-weight: 800;
       padding: 4px 12px;
       border-radius: 999px;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
 
     .dot {
@@ -101,9 +101,20 @@
       background: #22c55e;
       box-shadow: 0 0 8px #22c55e;
     }
+    .dot.sleeping {
+      background: #94a3b8;
+      box-shadow: none;
+    }
     .dot.error {
       background: var(--team-red);
       box-shadow: 0 0 8px var(--team-red);
+    }
+
+    .save-note {
+      margin: 0 0 8px 0;
+      font-size: 11px;
+      color: rgba(203, 213, 225, 0.78);
+      line-height: 1.4;
     }
 
     #titleContainer {
@@ -135,6 +146,43 @@
       line-height: 1.55;
       margin-bottom: 12px;
       display: none;
+    }
+
+    /* 放置休止バナー（再接続ボタン付き） */
+    .sleep-banner {
+      display: none;
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.96), rgba(15, 23, 42, 0.98));
+      border: 1.5px solid var(--team-yellow);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      text-align: center;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 14px rgba(255, 208, 0, 0.25);
+    }
+
+    .sleep-banner-text {
+      margin: 0 0 9px 0;
+      font-size: 13px;
+      font-weight: 800;
+      color: #fef08a;
+      line-height: 1.45;
+    }
+
+    .reconnect-btn {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 14px;
+      font-size: 15px;
+      font-weight: 900;
+      cursor: pointer;
+      color: #0b1120;
+      background: linear-gradient(135deg, #ffe855 0%, #ffb800 100%);
+      box-shadow: 0 4px 14px rgba(255, 208, 0, 0.4);
+    }
+
+    .reconnect-btn:active {
+      transform: scale(0.98);
     }
 
     /* 効果音ボタン（初期OFF・見やすく押しやすい設計） */
@@ -379,7 +427,7 @@
       color: #93d5ff;
     }
 
-    /* 当選者リスト */
+    /* 当選者リスト（新しい当選者が上に積み上がる） */
     .winner-list {
       list-style: none;
       margin: 0;
@@ -533,12 +581,19 @@
         <span id="statusDot" class="dot"></span>
         <span id="connectionText">接続中...</span>
       </div>
+      <p class="save-note">※別アプリ切替で約90秒後に一時切断（戻ると自動再接続）／無操作10分で休止</p>
       <div id="titleContainer">
         <h1 id="eventTitle">🎯 抽選ライブ観戦</h1>
       </div>
     </div>
 
     <div id="alertBox" class="alert-box"></div>
+
+    <!-- 放置休止バナー（無操作10分後に表示） -->
+    <div id="sleepBanner" class="sleep-banner">
+      <p class="sleep-banner-text">⏸ 10分間動きがなかったため接続を休止中です</p>
+      <button id="reconnectBtn" class="reconnect-btn" type="button">🔄 タップして再接続</button>
+    </div>
 
     <!-- 効果音ボタン -->
     <div class="sound-bar">
@@ -592,14 +647,15 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 
   <script>
-    // =========================================================================
-    // ★★★ ここだけ書き換え（Firebaseコンソールで控えた2つの値を貼り付け） ★★★
-    // =========================================================================
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyDH592vOdt-gMiKx-YTIQTVrUZVR-p8Gaw",
       databaseURL: "https://pogo-nara-lottery-default-rtdb.asia-southeast1.firebasedatabase.app/"
     };
-    // =========================================================================
+
+    // タイマー設定
+    const SPIN_SAFETY_TIMEOUT_MS = 10000;      // 10秒結果が届かなければ回転を自動停止
+    const HIDDEN_DISCONNECT_MS   = 90 * 1000;  // 別アプリ切替後 約90秒で一時切断（戻ると自動復帰）
+    const IDLE_DISCONNECT_MS     = 10 * 60 * 1000; // 表画面で完全無操作10分で休止
 
     // DOM要素
     const statusDot = document.getElementById("statusDot");
@@ -607,6 +663,8 @@
     const titleContainer = document.getElementById("titleContainer");
     const eventTitle = document.getElementById("eventTitle");
     const alertBox = document.getElementById("alertBox");
+    const sleepBanner = document.getElementById("sleepBanner");
+    const reconnectBtn = document.getElementById("reconnectBtn");
     const soundToggleBtn = document.getElementById("soundToggleBtn");
     const slotWrapper = document.getElementById("slotWrapper");
     const slotFlash = document.getElementById("slotFlash");
@@ -623,13 +681,42 @@
     const roomInfo = document.getElementById("roomInfo");
 
     // 状態管理
+    let dbInstance = null;
+    let roomRef = null;
     let audioEnabled = false;
     let audioCtx = null;
     let currentCandidates = [];
     let spinTimer = null;
+    let spinSafetyTimer = null;
     let revealTimers = [];
     let isFirstSnapshot = true;
     let lastHandledSpinId = null;
+
+    // 追い越し防止（古い通信の無視）
+    let lastSeenSessionId = null;
+    let lastSeenSeq = -1;
+    let completedSpinIds = [];
+
+    // 放置・裏画面の自動切断管理
+    let disconnectReason = null; // null | "hidden" | "idle"
+    let hiddenTimer = null;
+    let idleTimer = null;
+    let lastUpdatedAt = null;
+    let lastUserActivityTs = 0;
+
+    function markSpinCompleted(spinId) {
+      if (!spinId) return;
+      if (completedSpinIds.indexOf(spinId) === -1) {
+        completedSpinIds.push(spinId);
+        if (completedSpinIds.length > 30) {
+          completedSpinIds.shift();
+        }
+      }
+    }
+
+    function isSpinAlreadyCompleted(spinId) {
+      return Boolean(spinId && completedSpinIds.indexOf(spinId) !== -1);
+    }
 
     // タイトル1行自動リサイズ（ホスト画面と同じ仕様）
     function fitTitleText() {
@@ -799,11 +886,15 @@
       }
     }
 
-    // 演出タイマーリセット
+    // 演出・安全タイマーリセット
     function clearAnimations() {
       if (spinTimer) {
         clearInterval(spinTimer);
         spinTimer = null;
+      }
+      if (spinSafetyTimer) {
+        clearTimeout(spinSafetyTimer);
+        spinSafetyTimer = null;
       }
       revealTimers.forEach((t) => clearTimeout(t));
       revealTimers = [];
@@ -812,6 +903,30 @@
 
     function setSlotStyle(mode) {
       slotWrapper.className = mode || "";
+    }
+
+    // 安全停止タイマー：結果が届かないまま10秒経過したら自動停止して待機表示へ
+    function armSpinSafetyTimer() {
+      if (spinSafetyTimer) {
+        clearTimeout(spinSafetyTimer);
+      }
+      spinSafetyTimer = setTimeout(() => {
+        spinSafetyTimer = null;
+        clearAnimations();
+        setSlotStyle("");
+        statusLabel.textContent = "📡 結果を取得中...";
+        setSlotMainText("通信を確認中...");
+        slotMainText.classList.add("is-muted");
+        slotSubText.textContent = "結果が届くと自動で表示されます";
+
+        if (disconnectReason === null && roomRef) {
+          roomRef.once("value").then((snap) => {
+            if (snap && snap.exists()) {
+              handleRoomSnapshot(snap);
+            }
+          }).catch(() => {});
+        }
+      }, SPIN_SAFETY_TIMEOUT_MS);
     }
 
     function startSpinAnimation(pool, labelText) {
@@ -829,6 +944,8 @@
         setSlotMainText(items[idx]);
         playTick();
       }, 85);
+
+      armSpinSafetyTimer();
     }
 
     function showWinnerResult(winnerName, effect, animate) {
@@ -844,7 +961,6 @@
         return;
       }
 
-      // 演出あり（すべり戻り / 復活 / 通常）
       const pool = currentCandidates.length > 0 ? currentCandidates : [target];
       const decoy = pool.find((n) => n !== target) || "？？？";
 
@@ -891,7 +1007,6 @@
         return;
       }
 
-      // 通常当選
       setSlotStyle("winner");
       triggerSlotFlash();
       statusLabel.textContent = "🎉 当選決定！";
@@ -915,6 +1030,8 @@
         setSlotMainText(labels[idx]);
         playTick();
       }, 100);
+
+      armSpinSafetyTimer();
     }
 
     function showDoubleUpResult(doubleUp, animate) {
@@ -947,6 +1064,103 @@
         }
       }
     }
+
+    // ===== 放置・裏画面の自動切断（100名枠の節約） =====
+    function clearSleepTimers() {
+      if (hiddenTimer) {
+        clearTimeout(hiddenTimer);
+        hiddenTimer = null;
+      }
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    }
+
+    function resetIdleTimer() {
+      if (disconnectReason !== null || !dbInstance) return;
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimer = null;
+        if (disconnectReason === null) {
+          enterSleepMode("idle");
+        }
+      }, IDLE_DISCONNECT_MS);
+    }
+
+    function onUserActivity() {
+      if (disconnectReason !== null) return;
+      const now = Date.now();
+      if (now - lastUserActivityTs < 1000) return;
+      lastUserActivityTs = now;
+      resetIdleTimer();
+    }
+
+    function enterSleepMode(reason) {
+      if (!dbInstance || disconnectReason !== null) return;
+      disconnectReason = reason;
+      clearSleepTimers();
+
+      if (reason === "idle") {
+        clearAnimations();
+        setSlotStyle("");
+        statusDot.className = "dot sleeping";
+        connectionText.textContent = "休止中（節約モード）";
+        sleepBanner.style.display = "block";
+      } else {
+        statusDot.className = "dot";
+        connectionText.textContent = "一時切断中（戻ると自動復帰）";
+      }
+
+      try {
+        dbInstance.goOffline();
+      } catch (e) {}
+    }
+
+    function reconnectNow() {
+      if (!dbInstance) return;
+      disconnectReason = null;
+      clearSleepTimers();
+      sleepBanner.style.display = "none";
+      statusDot.className = "dot";
+      connectionText.textContent = "再接続中...";
+
+      try {
+        dbInstance.goOnline();
+      } catch (e) {}
+      resetIdleTimer();
+    }
+
+    reconnectBtn.addEventListener("click", reconnectNow);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!dbInstance) return;
+      if (document.hidden) {
+        if (disconnectReason === null) {
+          if (hiddenTimer) clearTimeout(hiddenTimer);
+          hiddenTimer = setTimeout(() => {
+            hiddenTimer = null;
+            if (document.hidden && disconnectReason === null) {
+              enterSleepMode("hidden");
+            }
+          }, HIDDEN_DISCONNECT_MS);
+        }
+      } else {
+        if (hiddenTimer) {
+          clearTimeout(hiddenTimer);
+          hiddenTimer = null;
+        }
+        if (disconnectReason === "hidden") {
+          reconnectNow();
+        } else if (disconnectReason === null) {
+          resetIdleTimer();
+        }
+      }
+    });
+
+    ["pointerdown", "keydown", "input", "scroll"].forEach((ev) => {
+      window.addEventListener(ev, onUserActivity, { passive: true });
+    });
 
     // 当選者一覧描画
     function renderWinners(winners) {
@@ -1037,6 +1251,90 @@
       alertBox.style.display = "block";
     }
 
+    // 部屋データの反映処理
+    function handleRoomSnapshot(snapshot) {
+      const data = snapshot.val();
+      if (!data) {
+        clearAnimations();
+        setSlotStyle("");
+        statusLabel.textContent = "接続完了（データ待機中）";
+        setSlotMainText("まもなく開始！");
+        slotSubText.textContent = "ホストが抽選を準備しています";
+        currentCandidates = [];
+        renderWinners([]);
+        renderCandidates();
+        isFirstSnapshot = false;
+        resetIdleTimer();
+        return;
+      }
+
+      // 同一セッション内で古い連番(seq)が届いた場合は無視（追い越し防止）
+      if (data.sessionId && typeof data.seq === "number") {
+        if (data.sessionId === lastSeenSessionId && data.seq < lastSeenSeq) {
+          return;
+        }
+        lastSeenSessionId = data.sessionId;
+        lastSeenSeq = data.seq;
+      }
+
+      // ホスト側で動きがあったら10分無操作タイマーを自動リセット
+      if (data.updatedAt && data.updatedAt !== lastUpdatedAt) {
+        lastUpdatedAt = data.updatedAt;
+        resetIdleTimer();
+      } else if (isFirstSnapshot) {
+        resetIdleTimer();
+      }
+
+      if (data.title) {
+        eventTitle.textContent = data.title;
+        document.title = `${data.title} - ライブ観戦`;
+        fitTitleText();
+      }
+
+      currentCandidates = Array.isArray(data.candidates) ? data.candidates : [];
+      renderCandidates();
+      renderWinners(data.winners);
+
+      const status = data.status || "idle";
+      const spinId = data.spinId || null;
+      const isNewSpin = spinId !== null && spinId !== lastHandledSpinId;
+
+      if (status === "spinning") {
+        if (isSpinAlreadyCompleted(spinId)) {
+          isFirstSnapshot = false;
+          return;
+        }
+        startSpinAnimation(currentCandidates, "🎰 スロット回転中！");
+      } else if (status === "result") {
+        markSpinCompleted(spinId);
+        const shouldAnimate = !isFirstSnapshot && isNewSpin;
+        showWinnerResult(data.winner, data.effect || "normal", shouldAnimate);
+        lastHandledSpinId = spinId;
+      } else if (status === "doubleup_spinning") {
+        if (isSpinAlreadyCompleted(spinId)) {
+          isFirstSnapshot = false;
+          return;
+        }
+        const challenger = data.doubleUp ? data.doubleUp.challenger : "";
+        startDoubleUpSpin(challenger);
+      } else if (status === "doubleup_result") {
+        markSpinCompleted(spinId);
+        const shouldAnimate = !isFirstSnapshot && isNewSpin;
+        showDoubleUpResult(data.doubleUp, shouldAnimate);
+        lastHandledSpinId = spinId;
+      } else {
+        clearAnimations();
+        setSlotStyle("");
+        statusLabel.textContent = "抽選待機中";
+        setSlotMainText("スタート待ち...");
+        slotSubText.textContent = currentCandidates.length > 0
+          ? `ただいま ${currentCandidates.length}名 がエントリー中`
+          : "ホストの操作をお待ちください";
+      }
+
+      isFirstSnapshot = false;
+    }
+
     // 初期化＆Firebase接続
     function init() {
       if (
@@ -1073,13 +1371,24 @@
         return;
       }
 
-      const db = firebase.database();
+      dbInstance = firebase.database();
 
       // 接続状態監視
-      db.ref(".info/connected").on("value", (snap) => {
+      dbInstance.ref(".info/connected").on("value", (snap) => {
+        if (disconnectReason === "idle") {
+          statusDot.className = "dot sleeping";
+          connectionText.textContent = "休止中（節約モード）";
+          return;
+        }
+        if (disconnectReason === "hidden") {
+          statusDot.className = "dot";
+          connectionText.textContent = "一時切断中（戻ると自動復帰）";
+          return;
+        }
         if (snap.val() === true) {
           statusDot.className = "dot connected";
           connectionText.textContent = "リアルタイム接続中";
+          resetIdleTimer();
         } else {
           statusDot.className = "dot";
           connectionText.textContent = "接続待機・再接続中...";
@@ -1087,60 +1396,8 @@
       });
 
       // 部屋データのリアルタイム購読
-      db.ref("rooms/" + roomId).on("value", (snapshot) => {
-        const data = snapshot.val();
-        if (!data) {
-          clearAnimations();
-          setSlotStyle("");
-          statusLabel.textContent = "接続完了（データ待機中）";
-          setSlotMainText("まもなく開始！");
-          slotSubText.textContent = "ホストが抽選を準備しています";
-          currentCandidates = [];
-          renderWinners([]);
-          renderCandidates();
-          isFirstSnapshot = false;
-          return;
-        }
-
-        if (data.title) {
-          eventTitle.textContent = data.title;
-          document.title = `${data.title} - ライブ観戦`;
-          fitTitleText();
-        }
-
-        currentCandidates = Array.isArray(data.candidates) ? data.candidates : [];
-        renderCandidates();
-        renderWinners(data.winners);
-
-        const status = data.status || "idle";
-        const spinId = data.spinId || null;
-        const isNewSpin = spinId !== null && spinId !== lastHandledSpinId;
-
-        if (status === "spinning") {
-          startSpinAnimation(currentCandidates, "🎰 スロット回転中！");
-        } else if (status === "result") {
-          const shouldAnimate = !isFirstSnapshot && isNewSpin;
-          showWinnerResult(data.winner, data.effect || "normal", shouldAnimate);
-          lastHandledSpinId = spinId;
-        } else if (status === "doubleup_spinning") {
-          const challenger = data.doubleUp ? data.doubleUp.challenger : "";
-          startDoubleUpSpin(challenger);
-        } else if (status === "doubleup_result") {
-          const shouldAnimate = !isFirstSnapshot && isNewSpin;
-          showDoubleUpResult(data.doubleUp, shouldAnimate);
-          lastHandledSpinId = spinId;
-        } else {
-          clearAnimations();
-          setSlotStyle("");
-          statusLabel.textContent = "抽選待機中";
-          setSlotMainText("スタート待ち...");
-          slotSubText.textContent = currentCandidates.length > 0
-            ? `ただいま ${currentCandidates.length}名 がエントリー中`
-            : "ホストの操作をお待ちください";
-        }
-
-        isFirstSnapshot = false;
-      }, (err) => {
+      roomRef = dbInstance.ref("rooms/" + roomId);
+      roomRef.on("value", handleRoomSnapshot, (err) => {
         statusDot.className = "dot error";
         connectionText.textContent = "読み込みエラー";
         showAlert("データベースの読み込みに失敗しました。Firebaseのルール設定を確認してください。");
