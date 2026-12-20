@@ -29,6 +29,8 @@
     body {
       margin: 0;
       padding: 14px 12px 36px;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
       background-color: var(--bg-base);
       background-image:
         radial-gradient(circle at 12% 10%, rgba(0, 149, 255, 0.32) 0%, transparent 42%),
@@ -288,15 +290,21 @@
       overflow: hidden;
     }
 
-    /* 終了メッセージ表示時はサブ欄を隠してメイン欄を広く確保 */
+    /* 終了メッセージ表示時：サブ欄を隠し、改行までは必ず1行で表示して全体サイズを統一 */
     .slot-box.is-ended #slotSubText {
       display: none;
     }
     .slot-box.is-ended #slotMainText {
       height: 118px;
+      padding: 0 2px;
     }
     .slot-box.is-ended #slotMainInner {
-      line-height: 1.35;
+      display: inline-block;
+      flex-shrink: 0;
+      max-width: none;
+      white-space: pre;
+      word-break: normal;
+      line-height: 1.42;
     }
 
     #slotFlash {
@@ -349,7 +357,7 @@
     }
 
     #slotMainInner {
-      display: block;
+      display: inline-block;
       max-width: 100%;
       line-height: 1.22;
       white-space: pre-wrap;
@@ -764,9 +772,11 @@
       }
     }
 
-    // 改行有効・枠内ピッタリ自動リサイズ（枠の高さは完全固定）
+    // 枠内ピッタリ自動リサイズ（終了表示時は改行まで1行固定で全体サイズを統一）
     function setSlotMainText(text, customMinSize, customMaxSize) {
-      const str = (text === null || text === undefined) ? "" : String(text);
+      const str = (text === null || text === undefined)
+        ? ""
+        : String(text).replace(/\r\n/g, "\n");
       const minSize = typeof customMinSize === "number" ? customMinSize : 14;
       const maxSize = typeof customMaxSize === "number" ? customMaxSize : 30;
       currentSlotRange = { min: minSize, max: maxSize };
@@ -774,10 +784,18 @@
       slotMainInner.textContent = str;
       slotMainText.style.fontSize = maxSize + "px";
 
-      const fits = () => (
-        slotMainInner.offsetHeight <= slotMainText.clientHeight &&
-        slotMainInner.scrollWidth <= slotMainText.clientWidth
-      );
+      const maxW = slotMainText.clientWidth;
+      const maxH = slotMainText.clientHeight;
+      if (maxW <= 0 || maxH <= 0) return;
+
+      const fits = () => {
+        const rect = slotMainInner.getBoundingClientRect();
+        return (
+          rect.height <= maxH + 0.5 &&
+          rect.width <= maxW + 0.5 &&
+          slotMainInner.scrollWidth <= maxW + 1
+        );
+      };
 
       if (fits()) {
         return;
@@ -785,7 +803,7 @@
 
       let low = minSize;
       let high = maxSize;
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 10; i++) {
         const mid = (low + high) / 2;
         slotMainText.style.fontSize = mid + "px";
         if (fits()) {
@@ -1114,7 +1132,7 @@
       }
     }
 
-    // 抽選終了メッセージ表示（改行有効・メイン枠拡大・文字サイズ自動調整）
+    // 抽選終了メッセージ表示（文頭から改行まで必ず1行・一番長い行に合わせて全体サイズ統一）
     function showEndedMessage(message, animate) {
       clearAnimations();
       slotBox.classList.add("is-ended");
@@ -1126,7 +1144,7 @@
         ? String(message)
         : DEFAULT_END_MESSAGE;
 
-      setSlotMainText(msg, 11, 26);
+      setSlotMainText(msg, 8, 26);
       slotMainText.classList.add("is-ended-text");
 
       if (animate) {
