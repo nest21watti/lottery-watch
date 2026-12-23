@@ -714,6 +714,9 @@
     const HIDDEN_DISCONNECT_MS   = 90 * 1000;      // 別アプリ切替後 約90秒で一時切断（戻ると自動復帰）
     const IDLE_DISCONNECT_MS     = 10 * 60 * 1000; // 表画面で完全無操作10分で休止
 
+    // 接続人数カウント用の端末ID（観戦画面には人数を表示しません）
+    const presenceClientId = "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+
     // DOM要素
     const statusDot = document.getElementById("statusDot");
     const connectionText = document.getElementById("connectionText");
@@ -742,6 +745,7 @@
     // 状態管理（currentCandidates は常に { name, count } の集約形式）
     let dbInstance = null;
     let roomRef = null;
+    let presenceRef = null;
     let audioEnabled = false;
     let audioCtx = null;
     let currentCandidates = [];
@@ -1227,6 +1231,18 @@
       }
     }
 
+    // ===== リアルタイム接続人数の登録（親機カウント用・切断時は自動削除） =====
+    function registerPresence() {
+      if (!presenceRef || disconnectReason !== null) return;
+      try {
+        presenceRef.onDisconnect().remove().then(() => {
+          if (disconnectReason === null) {
+            presenceRef.set(true).catch(() => {});
+          }
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
     // ===== 放置・裏画面の自動切断（100名枠の節約） =====
     function clearSleepTimers() {
       if (hiddenTimer) {
@@ -1275,6 +1291,9 @@
       }
 
       try {
+        if (presenceRef) presenceRef.remove().catch(() => {});
+      } catch (e) {}
+      try {
         dbInstance.goOffline();
       } catch (e) {}
     }
@@ -1294,6 +1313,13 @@
     }
 
     reconnectBtn.addEventListener("click", reconnectNow);
+
+    window.addEventListener("pagehide", () => {
+      if (!dbInstance) return;
+      try {
+        dbInstance.goOffline();
+      } catch (e) {}
+    });
 
     document.addEventListener("visibilitychange", () => {
       if (!dbInstance) return;
@@ -1561,8 +1587,9 @@
       }
 
       dbInstance = firebase.database();
+      presenceRef = dbInstance.ref("presence/" + roomId + "/" + presenceClientId);
 
-      // 接続状態監視
+      // 接続状態監視（接続確立時に人数カウント登録＆切断時自動削除を予約）
       dbInstance.ref(".info/connected").on("value", (snap) => {
         if (disconnectReason === "idle") {
           statusDot.className = "dot sleeping";
@@ -1577,6 +1604,7 @@
         if (snap.val() === true) {
           statusDot.className = "dot connected";
           connectionText.textContent = "リアルタイム接続中";
+          registerPresence();
           resetIdleTimer();
         } else {
           statusDot.className = "dot";
